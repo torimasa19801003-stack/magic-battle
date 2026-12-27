@@ -37,8 +37,8 @@ import * as THREE from "three";
 const SPELLS=[
  {n:"ファイア",e:"🔥",mp:3,cd:.25,dmg:16,key:"1",col:0xff7a2b},
  {n:"アイス",e:"❄️",mp:6,cd:.5,dmg:10,key:"2",col:0x7adfff},
- {n:"サンダー",e:"⚡",mp:14,cd:.9,dmg:45,key:"3",col:0xfff27a},
- {n:"ノヴァ",e:"💥",mp:25,cd:1.4,dmg:35,key:"4",col:0xff5ad0}
+ {n:"サンダー",e:"⚡",mp:14,cd:.9,dmg:70,key:"3",col:0xfff27a},
+  {n:"ノヴァ",e:"💥",mp:30,cd:2.2,dmg:15,key:"4",col:0xff5ad0}
 ];
 const ARENA=22;
 const $=id=>document.getElementById(id);
@@ -168,24 +168,25 @@ function shoot(){
  }else if(S.sel===1){
   for(const a of [-.2,0,.2])addProjectile(origin,dir.clone().applyAxisAngle(UP,a),15,sp.col,.3,sp.dmg,true,1.6);
  }else if(S.sel===2){
-  const end=origin.clone().addScaledVector(dir,45);
+  let target=null,best=45;
   for(const e of enemies){
    if(e.dead)continue;
    const rel=e.mesh.position.clone().sub(origin);rel.y=0;
    const along=rel.dot(dir);
-   if(along<0||along>45)continue;
-   if(rel.addScaledVector(dir,-along).length()<e.r+.8){damage(e,sp.dmg,false);burst(e.mesh.position,sp.col,8,6)}
+   if(along<0||along>best)continue;
+   if(rel.addScaledVector(dir,-along).length()<e.r+.2){target=e;best=along}
   }
-  addBeam(origin,end,sp.col);
+  if(target){damage(target,sp.dmg,false);burst(target.mesh.position,sp.col,14,7)}
+  addBeam(origin,origin.clone().addScaledVector(dir,target?best:45),sp.col);
   S.shake=.35;
  }else{
   const c=player.position.clone();
   for(const e of enemies){
    if(e.dead)continue;
-   if(e.mesh.position.distanceTo(c)<8){
+   if(e.mesh.position.   distanceTo(c)<5){
     damage(e,sp.dmg,true);
     const push=e.mesh.position.clone().sub(c);push.y=0;push.normalize();
-    e.mesh.position.addScaledVector(push,2.5);
+       e.mesh.position.addScaledVector(push,1.5);
    }
   }
   const m=new THREE.Mesh(new THREE.RingGeometry(.5,1,40),new THREE.MeshBasicMaterial({color:sp.col,side:THREE.DoubleSide,transparent:true,opacity:.9}));
@@ -268,7 +269,7 @@ function update(dt){
  particles=particles.filter(p=>p.life>0);
  for(const b of beams){
   b.life-=dt;b.mesh.material.opacity=Math.max(0,b.life/b.max);
-  if(b.nova){const s=1+(1-b.life/b.max)*8;b.mesh.scale.set(s,s,s)}
+  if(b.nova){const s=1+(1-b.life/b.max)*4.5;b.mesh.scale.set(s,s,s)}
   if(b.life<=0)scene.remove(b.mesh);
  }
  beams=beams.filter(b=>b.life>0);
