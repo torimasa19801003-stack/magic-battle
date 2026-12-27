@@ -112,13 +112,20 @@ function spawnWave(){
  const boss=S.wave%5===0;
  S.pending=n+(boss?1:0);
  const gen=S.gen=(S.gen||0)+1;
- for(let i=0;i<n;i++)setTimeout(()=>{if(running&&S.gen===gen){S.pending--;spawnEnemy(i%4===3?"bat":"slime")}},i*350);
+ for(let i=0;i<n;i++){
+  let type=i%4===3?"bat":"slime";
+  if(S.wave>=11&&i%5===4)type="ghost";
+  else if(S.wave>=6&&i%5===2)type="charger";
+  setTimeout(()=>{if(running&&S.gen===gen){S.pending--;spawnEnemy(type)}},i*350);
+ }
  if(boss)setTimeout(()=>{if(running&&S.gen===gen){S.pending--;spawnEnemy("boss")}},800);
 }
 function spawnEnemy(type){
  const t={
   slime:{hp:30,sp:3.2,r:.9,col:0x3ddc6a,dmg:8,pts:10},
   bat:{hp:16,sp:5.5,r:.6,col:0xd04bff,dmg:6,pts:15},
+  charger:{hp:45,sp:2.4,r:1,col:0xff9a2b,dmg:16,pts:25},
+  ghost:{hp:28,sp:3.8,r:.85,col:0x9ad0ff,dmg:10,pts:30},
   boss:{hp:260+S.wave*25,sp:2.2,r:2,col:0xff3b3b,dmg:20,pts:200}
  }[type];
  const hp=t.hp*(1+S.wave*.06);
@@ -130,7 +137,13 @@ function spawnEnemy(type){
  const eye=new THREE.Mesh(new THREE.SphereGeometry(t.r*.25,8,8),new THREE.MeshBasicMaterial({color:0xffffff}));
  eye.position.set(0,t.r*.2,t.r*.85);mesh.add(eye);
  scene.add(mesh);
- enemies.push({mesh,mat,baseCol:t.col,hp,r:t.r,sp:t.sp,dmg:t.dmg,pts:t.pts,slow:0,flash:0,boss:type==="boss",type});
+ const en={mesh,mat,eye,baseCol:t.col,hp,r:t.r,sp:t.sp,dmg:t.dmg,pts:t.pts,slow:0,flash:0,boss:type==="boss",type,state:"walk",timer:rnd(1.5,3),invis:false,dir:new THREE.Vector3()};
+ if(type==="charger"){
+  const line=new THREE.Mesh(new THREE.BoxGeometry(1.6,.05,20),new THREE.MeshBasicMaterial({color:0xff2b2b,transparent:true,opacity:.6}));
+  line.position.set(0,-t.r+.1,10+t.r);line.visible=false;mesh.add(line);en.line=line;
+ }
+ if(type==="ghost"){mat.transparent=true;eye.material.transparent=true}
+ enemies.push(en);
 }
 
 function burst(pos,col,n=10,spd=6,size=.15){
@@ -249,14 +262,38 @@ function update(dt){
   e.slow=Math.max(0,e.slow-dt);e.flash=Math.max(0,e.flash-dt);
   const to=player.position.clone().sub(e.mesh.position);to.y=0;
   const dist=to.length();to.normalize();
-  e.mesh.position.addScaledVector(to,e.sp*(e.slow>0?.35:1)*dt);
+  let speed=e.sp*(e.slow>0?.35:1),face=to;
+  if(e.type==="charger"){
+   e.timer-=dt;
+   if(e.state==="walk"&&e.timer<=0){e.state="aim";e.timer=1;e.dir.copy(to);e.line.visible=true}
+   else if(e.state==="aim"){
+    speed=0;face=e.dir;e.line.material.opacity=.3+.4*Math.abs(Math.sin(now/80));
+    if(e.timer<=0){e.state="dash";e.timer=.7;e.line.visible=false}
+   }else if(e.state==="dash"){
+    speed=24;face=e.dir;to.copy(e.dir);
+    if(e.timer<=0){e.state="rest";e.timer=1}
+   }else if(e.state==="rest"){
+    speed=0;
+    if(e.timer<=0){e.state="walk";e.timer=rnd(2,3.5)}
+   }
+  }else if(e.type==="ghost"){
+   e.timer-=dt;
+   if(e.timer<=0){
+    e.timer=2;e.invis=!e.invis;
+    const o=e.invis?.05:1;
+    e.mat.opacity=o;e.eye.material.opacity=o;e.mesh.castShadow=!e.invis;
+   }
+  }
+  e.mesh.position.addScaledVector(to,speed*dt);
+  e.mesh.position.x=Math.max(-ARENA+1,Math.min(ARENA-1,e.mesh.position.x));
+  e.mesh.position.z=Math.max(-ARENA+1,Math.min(ARENA-1,e.mesh.position.z));
   for(const o of enemies){
    if(o===e||o.dead)continue;
    const dd=e.mesh.position.clone().sub(o.mesh.position);dd.y=0;
    const m=e.r+o.r,L=dd.length();
    if(L>0&&L<m)e.mesh.position.addScaledVector(dd.normalize(),(m-L)*.3);
   }
-  e.mesh.rotation.y=Math.atan2(to.x,to.z);
+  e.mesh.rotation.y=Math.atan2(face.x,face.z);
   e.mesh.position.y=e.type==="bat"?1.6+Math.sin(now/150+e.r)*.3:e.r+Math.abs(Math.sin(now/200+e.r*5))*.3;
   e.mat.emissive.setHex(e.flash>0?0xffffff:(e.slow>0?0x2266ff:0x000000));
   if(dist<e.r+.8&&S.hitCd<=0){
