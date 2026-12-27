@@ -166,19 +166,12 @@ function shoot(){
  if(S.sel===0){
   addProjectile(origin,dir,18,sp.col,.4,sp.dmg,false,1.6);
  }else if(S.sel===1){
-  for(const a of [-.2,0,.2])addProjectile(origin,dir.clone().applyAxisAngle(UP,a),15,sp.col,.3,sp.dmg,true,1.6);
+  for(const a of [-.2,0,.2])addProjectile(origin,dir.clone().applyAxisAngle(UP,a),15,sp.col,.3,sp.dmg,a===0,1.6);
  }else if(S.sel===2){
-  let target=null,best=45;
-  for(const e of enemies){
-   if(e.dead)continue;
-   const rel=e.mesh.position.clone().sub(origin);rel.y=0;
-   const along=rel.dot(dir);
-   if(along<0||along>best)continue;
-   if(rel.addScaledVector(dir,-along).length()<e.r+.2){target=e;best=along}
-  }
-  if(target){damage(target,sp.dmg,false);burst(target.mesh.position,sp.col,14,7)}
-  addBeam(origin,origin.clone().addScaledVector(dir,target?best:45),sp.col);
-  S.shake=.35;
+  const pos=aim.clone();pos.y=.15;
+  const mk=new THREE.Mesh(new THREE.RingGeometry(1.1,1.5,32),new THREE.MeshBasicMaterial({color:sp.col,side:THREE.DoubleSide,transparent:true,opacity:.9}));
+  mk.rotation.x=-Math.PI/2;mk.position.copy(pos);scene.add(mk);
+  beams.push({mesh:mk,life:.45,max:.45,strike:pos,dmg:sp.dmg,col:sp.col});
  }else{
   const c=player.position.clone();
   for(const e of enemies){
@@ -195,6 +188,19 @@ function shoot(){
   burst(c.clone().setY(1),sp.col,40,12);
   S.shake=.5;
  }
+}
+function lightningStrike(pos,dmg,col){
+ let target=null,best=Infinity;
+ for(const e of enemies){
+  if(e.dead)continue;
+  const d=Math.hypot(e.mesh.position.x-pos.x,e.mesh.position.z-pos.z);
+  if(d<e.r+.8&&d<best){target=e;best=d}
+ }
+ if(target){damage(target,dmg,false);burst(target.mesh.position,col,16,8)}
+ const m=new THREE.Mesh(new THREE.CylinderGeometry(.45,.45,32,8),new THREE.MeshBasicMaterial({color:col,transparent:true}));
+ m.position.set(pos.x,16,pos.z);scene.add(m);
+ beams.push({mesh:m,life:.2,max:.2});
+ S.shake=.4;
 }
 function addProjectile(pos,dir,speed,col,r,dmg,slow,life){
  const m=new THREE.Mesh(new THREE.SphereGeometry(r,10,10),new THREE.MeshBasicMaterial({color:col}));
@@ -270,7 +276,10 @@ function update(dt){
  for(const b of beams){
   b.life-=dt;b.mesh.material.opacity=Math.max(0,b.life/b.max);
   if(b.nova){const s=1+(1-b.life/b.max)*4.5;b.mesh.scale.set(s,s,s)}
-  if(b.life<=0)scene.remove(b.mesh);
+  if(b.life<=0){
+   scene.remove(b.mesh);
+   if(b.strike)lightningStrike(b.strike,b.dmg,b.col);
+  }
  }
  beams=beams.filter(b=>b.life>0);
 
