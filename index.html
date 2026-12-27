@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>魔法バトル</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0820;color:#eee;font-family:"Yu Gothic",sans-serif;display:flex;justify-content:center}
+#game{width:min(640px,100%);padding:12px}
+h1{text-align:center;margin:6px 0;color:#c9a7ff;text-shadow:0 0 10px #8a4dff}
+#stage{height:230px;border-radius:12px;background:radial-gradient(circle at 50% 30%,#2b1b5e,#0b0820);position:relative;overflow:hidden;border:2px solid #4a3a8a}
+.char{position:absolute;font-size:80px;transition:transform .2s;bottom:20px}
+#player{left:50px}#enemy{right:50px}
+.hit{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-12px)}75%{transform:translateX(12px)}}
+#fx{position:absolute;font-size:50px;display:none;bottom:70px}
+.bars{display:flex;gap:10px;margin:10px 0}
+.box{flex:1;background:#171236;border-radius:8px;padding:8px}
+.bar{height:12px;background:#333;border-radius:6px;overflow:hidden;margin:3px 0}
+.bar i{display:block;height:100%;transition:width .4s}
+.hp i{background:#4be06a}.mp i{background:#4b9bff}
+#log{height:90px;overflow:auto;background:#120e2b;border-radius:8px;padding:8px;font-size:14px;line-height:1.5}
+#cmds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+button{padding:10px;border:0;border-radius:8px;background:#5b3bbd;color:#fff;font-size:15px;cursor:pointer}
+button:hover:not(:disabled){background:#7a55e6}
+button:disabled{opacity:.4;cursor:not-allowed}
+small{opacity:.8}
+</style>
+</head>
+<body>
+<div id="game">
+<h1>✨ 魔法バトル ✨</h1>
+<div id="stage"><div class="char" id="player">🧙</div><div class="char" id="enemy">👹</div><div id="fx"></div></div>
+<div class="bars">
+ <div class="box"><b>あなた</b> <span id="pt"></span>
+  <div class="bar hp"><i id="php"></i></div><div class="bar mp"><i id="pmp"></i></div></div>
+ <div class="box"><b id="en"></b> <span id="et"></span>
+  <div class="bar hp"><i id="ehp"></i></div></div>
+</div>
+<div id="log"></div>
+<div id="cmds"></div>
+</div>
+<script>
+const SPELLS=[
+ {n:"ファイア",e:"🔥",mp:4,p:[14,20],d:"炎で攻撃"},
+ {n:"アイス",e:"❄️",mp:5,p:[12,24],d:"氷で攻撃(ばらつき大)"},
+ {n:"サンダー",e:"⚡",mp:9,p:[28,38],d:"強力な雷"},
+ {n:"ヒール",e:"💚",mp:6,heal:[22,32],d:"HP回復"},
+ {n:"バリア",e:"🛡️",mp:5,guard:true,d:"次の被ダメージ半減"},
+ {n:"瞑想",e:"🧘",mp:0,med:true,d:"MPを8回復"}
+];
+const ENEMIES=[
+ {n:"スライム",e:"🟢",hp:50,atk:[5,9]},
+ {n:"ゴブリン",e:"👺",hp:70,atk:[7,12]},
+ {n:"ゴースト",e:"👻",hp:90,atk:[9,14]},
+ {n:"ドラゴン",e:"🐉",hp:130,atk:[12,18]},
+ {n:"魔王",e:"👹",hp:180,atk:[14,22]}
+];
+const $=id=>document.getElementById(id);
+const rnd=([a,b])=>a+Math.floor(Math.random()*(b-a+1));
+let P,E,stage,guard,busy;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function log(t){const l=$("log");l.innerHTML+=t+"<br>";l.scrollTop=l.scrollHeight}
+function ui(){
+ $("php").style.width=P.hp/P.max*100+"%";$("pmp").style.width=P.mp/P.mmax*100+"%";
+ $("pt").textContent=`HP ${P.hp}/${P.max}  MP ${P.mp}/${P.mmax}`;
+ $("ehp").style.width=Math.max(0,E.hp)/E.max*100+"%";
+ $("et").textContent=`HP ${Math.max(0,E.hp)}/${E.max}`;
+ $("en").textContent=`${E.n} (${stage+1}/${ENEMIES.length})`;
+ $("enemy").textContent=E.e;
+ document.querySelectorAll("#cmds button").forEach((b,i)=>b.disabled=busy||P.mp<SPELLS[i].mp);
+}
+function buildCmds(){
+ $("cmds").innerHTML="";
+ SPELLS.forEach((s,i)=>{const b=document.createElement("button");
+  b.innerHTML=`${s.e} ${s.n} <small>MP${s.mp}<br>${s.d}</small>`;
+  b.onclick=()=>cast(s);$("cmds").appendChild(b)});
+}
+function spawn(){
+ E={...ENEMIES[stage]};E.max=E.hp;
+ log(`<b>▶ ${E.n}があらわれた!</b>`);ui();
+}
+async function fx(emoji,side){
+ const f=$("fx");f.textContent=emoji;f.style.display="block";
+ f.style.left=side==="e"?"70%":"15%";f.style.right="auto";
+ await sleep(450);f.style.display="none";
+}
+async function hit(id){const el=$(id);el.classList.add("hit");await sleep(300);el.classList.remove("hit")}
+async function cast(s){
+ if(busy||P.mp<s.mp)return;busy=true;P.mp-=s.mp;ui();
+ if(s.p){
+  const d=rnd(s.p);log(`🧙 ${s.n}! ${E.n}に${d}ダメージ`);
+  await fx(s.e,"e");E.hp-=d;await hit("enemy");
+ }else if(s.heal){
+  const h=rnd(s.heal);P.hp=Math.min(P.max,P.hp+h);log(`💚 HPが${h}回復した`);await fx(s.e,"p");
+ }else if(s.guard){guard=true;log("🛡️ バリアを張った");await fx(s.e,"p");}
+ else{P.mp=Math.min(P.mmax,P.mp+8);log("🧘 瞑想してMPを回復した");}
+ ui();
+ if(E.hp<=0){return win()}
+ await sleep(500);await enemyTurn();
+}
+async function enemyTurn(){
+ if(Math.random()<.2){log(`${E.e} ${E.n}は様子をうかがっている…`)}
+ else{
+  let d=rnd(E.atk);if(guard){d=Math.ceil(d/2);guard=false;log("🛡️ バリアでダメージ半減!")}
+  log(`${E.e} ${E.n}の攻撃! ${d}ダメージ`);
+  await hit("player");P.hp-=d;P.mp=Math.min(P.mmax,P.mp+2);
+ }
+ ui();
+ if(P.hp<=0){P.hp=0;ui();log("<b>💀 あなたは倒れた…</b>");return end(false)}
+ busy=false;ui();
+}
+function win(){
+ log(`<b>🎉 ${E.n}を倒した!</b>`);
+ if(stage===ENEMIES.length-1){log("<b>👑 魔王を倒した!あなたは大魔導士だ!</b>");return end(true)}
+ stage++;P.hp=Math.min(P.max,P.hp+25);P.mp=Math.min(P.mmax,P.mp+10);
+ log("✨ HP+25 / MP+10 回復");
+ setTimeout(()=>{spawn();busy=false;ui()},900);
+}
+function end(w){
+ busy=true;ui();
+ const b=document.createElement("button");b.textContent=w?"もう一度あそぶ":"リトライ";
+ b.style.gridColumn="1/3";b.onclick=start;$("cmds").innerHTML="";$("cmds").appendChild(b);
+}
+function start(){
+ P={hp:100,max:100,mp:30,mmax:30};stage=0;guard=false;busy=false;
+ $("log").innerHTML="";buildCmds();spawn();
+ log("魔法で敵を倒そう。MPが足りないときは瞑想!");
+}
+start();
+</script>
+</body>
+</html>
